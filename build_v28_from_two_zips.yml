@@ -1,4 +1,4 @@
-name: Combineer v27 en v28 en bouw APK 
+name: Combineer v27 en v28 en bouw APK  
 on:
   workflow_dispatch:
   push:
