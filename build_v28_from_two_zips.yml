@@ -1,0 +1,52 @@
+name: Combineer v27 en v28 en bouw APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '*.zip'
+      - '.github/workflows/build-apk.yml'
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Combineer de ZIP-bestanden
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE='Coffee_Registration_App_v27_met_wereldkaart_en_kennisbibliotheek.zip'
+          UPDATE='Coffee_Registration_App_v28_upgrade_met_statusbalk_fix.zip'
+          test -f "$BASE" || { echo "Ontbreekt: $BASE"; exit 1; }
+          test -f "$UPDATE" || { echo "Ontbreekt: $UPDATE"; exit 1; }
+          mkdir -p /tmp/v28-patch
+          unzip -q "$UPDATE" -d /tmp/v28-patch
+          python3 /tmp/v28-patch/upgrade.py "$BASE" /tmp/Coffee_Registration_App_v28_COMPLEET.zip
+          mkdir -p /tmp/v28-project
+          unzip -q /tmp/Coffee_Registration_App_v28_COMPLEET.zip -d /tmp/v28-project
+          test -f /tmp/v28-project/settings.gradle.kts
+          test -f /tmp/v28-project/app/build.gradle.kts
+          node --check /tmp/v28-project/app/src/main/assets/app.js
+      - name: Bouw APK
+        run: gradle --no-daemon --project-dir /tmp/v28-project :app:assembleDebug
+      - name: Download compleet project
+        uses: actions/upload-artifact@v4
+        with:
+          name: Coffee-Registration-App-v28-COMPLEET
+          path: /tmp/Coffee_Registration_App_v28_COMPLEET.zip
+      - name: Download APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Coffee-Registration-App-v28-APK
+          path: /tmp/v28-project/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
