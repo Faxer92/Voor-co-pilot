@@ -32,7 +32,7 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Combine version 27 and 28
+      - name: Check ZIP files
         shell: bash
         run: |
           set -euo pipefail
@@ -41,25 +41,78 @@ jobs:
           UPDATE="Coffee_Registration_App_v28_upgrade_met_statusbalk_fix.zip"
 
           test -f "$BASE" || {
-            echo "Version 27 ZIP missing"
+            echo "ERROR: Version 27 ZIP not found"
             exit 1
           }
 
           test -f "$UPDATE" || {
-            echo "Version 28 update ZIP missing"
+            echo "ERROR: Version 28 update ZIP not found"
             exit 1
           }
 
-          mkdir -p /tmp/v28-patch
+          echo "Both ZIP files found"
 
-          unzip -q "$UPDATE" -d /tmp/v28-patch
-
-          python3 /tmp/v28-patch/upgrade.py \
-            "$BASE" \
-            /tmp/Coffee_Registration_App_v28_COMPLEET.zip
-
-          mkdir -p /tmp/v28-project
+      - name: Extract update
+        shell: bash
+        run: |
+          mkdir -p /tmp/v28-update
 
           unzip -q \
-            /tmp/Coffee_Registration_App_v28_COMPLE
-            
+            Coffee_Registration_App_v28_upgrade_met_statusbalk_fix.zip \
+            -d /tmp/v28-update
+
+          test -f /tmp/v28-update/upgrade.py
+
+      - name: Create complete version 28
+        shell: bash
+        run: |
+          python3 /tmp/v28-update/upgrade.py \
+            Coffee_Registration_App_v27_met_wereldkaart_en_kennisbibliotheek.zip \
+            /tmp/Coffee_Registration_App_v28_COMPLEET.zip
+
+      - name: Extract complete project
+        shell: bash
+        run: |
+          mkdir -p /tmp/coffee-project
+
+          unzip -q \
+            /tmp/Coffee_Registration_App_v28_COMPLEET.zip \
+            -d /tmp/coffee-project
+
+      - name: Check project structure
+        shell: bash
+        run: |
+          set -e
+
+          test -f /tmp/coffee-project/settings.gradle.kts
+          test -f /tmp/coffee-project/app/build.gradle.kts
+          test -f /tmp/coffee-project/app/src/main/AndroidManifest.xml
+
+          echo "Android project structure OK"
+
+      - name: Check JavaScript
+        shell: bash
+        run: |
+          node --check \
+            /tmp/coffee-project/app/src/main/assets/app.js
+
+      - name: Build APK
+        shell: bash
+        run: |
+          gradle --no-daemon \
+            --project-dir /tmp/coffee-project \
+            :app:assembleDebug
+
+      - name: Upload complete Android project
+        uses: actions/upload-artifact@v4
+        with:
+          name: Coffee-Registration-App-v28-COMPLEET
+          path: /tmp/Coffee_Registration_App_v28_COMPLEET.zip
+          if-no-files-found: error
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Coffee-Registration-App-v28-APK
+          path: /tmp/coffee-project/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
